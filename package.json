@@ -1,0 +1,22 @@
+{
+  "name": "altazuz-print-station",
+  "productName": "Altazuz Print Station",
+  "version": "0.1.0",
+  "description": "Altazuz print station for Windows and Mac",
+  "author": "Altazuz",
+  "private": true,
+  "type": "module",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "smoke": "electron test/smoke.js",
+    "smoke:printer": "electron test/printer.js",
+    "build:mac": "electron-builder --config builder.config.js --mac --publish never",
+    "build:windows": "electron-builder --config builder.config.js --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}

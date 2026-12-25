@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { LAYOUTS, pageSizeMicrons, sheetHtml } from "../src/layout.js";
+import { parsePairLink, stationPath } from "../src/links.js";
+import { parsePrintRequest } from "../src/request.js";
+
+const ORIGIN = "https://photobox.example";
+const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]).buffer;
+const valid = { image: jpeg, printerName: "DNP", layout: "7.5x10-pair", copies: 2 };
+
+test("only this site's pairing link is accepted", () => {
+  const link = `${ORIGIN}/pair/station/abc-1?key=k`;
+  assert.equal(parsePairLink(` ${link}\n`, ORIGIN), link);
+  for (const bad of [
+    "",
+    "hello",
+    `${ORIGIN}/pair/station/abc`,
+    `${ORIGIN}/dashboard?key=k`,
+    "https://evil.example/pair/station/abc?key=k",
+    "https://photobox.example.evil.example/pair/station/abc?key=k",
+  ]) {
+    assert.equal(parsePairLink(bad, ORIGIN), null, bad);
+  }
+});
+
+test("the remembered address holds no key", () => {
+  assert.equal(stationPath(`${ORIGIN}/print-station/abc?key=k`, ORIGIN), "/print-station/abc");
+  assert.equal(stationPath(`${ORIGIN}/pair/station/abc?key=k`, ORIGIN), null);
+  assert.equal(stationPath("https://evil.example/print-station/abc", ORIGIN), null);
+});
+
+test("a valid print request is accepted", () => {
+  const request = parsePrintRequest(valid);
+  assert.match(request.dataUrl, /^data:image\/jpeg;base64,/);
+  assert.equal(request.copies, 2);
+  assert.equal(parsePrintRequest({ image: jpeg, printerName: "DNP" }).layout, "10x15");
+  assert.equal(parsePrintRequest({ image: jpeg }).printerName, undefined);
+});
+
+test("bad print requests are refused", () => {
+  for (const [change, code] of [
+    [{ image: undefined }, "IMAGE_REQUIRED"],
+    [{ image: new TextEncoder().encode("<svg/>").buffer }, "NOT_A_JPEG_OR_PNG"],
+    [{ image: new ArrayBuffer(41 * 1024 * 1024) }, "IMAGE_TOO_LARGE"],
+    [{ printerName: "" }, "BAD_PRINTER"],
+    [{ layout: "toString" }, "UNKNOWN_LAYOUT"],
+    [{ copies: 11 }, "BAD_COPIES"],
+    [{ copies: 1.5 }, "BAD_COPIES"],
+    [{ printerPaper: "yes" }, "BAD_PAPER"],
+  ]) {
+    assert.throws(() => parsePrintRequest({ ...valid, ...change }), { message: code });
+  }
+});
+
+test("a magnet pair is two cells on one 4x6 inch sheet", () => {
+  assert.deepEqual(pageSizeMicrons(LAYOUTS["7.5x10-pair"]), { width: 101600, height: 152400 });
+  const html = sheetHtml("7.5x10-pair", "data:,", { width: 1000, height: 750 });
+  assert.equal(html.match(/class="cell"/g).length, 2);
+  assert.doesNotMatch(html, /rotate/);
+});
+
+test("a photo is turned only when its direction differs from the cell", () => {
+  const turned = (layout, width, height) => sheetHtml(layout, "data:,", { width, height }).includes("rotate");
+  assert.equal(turned("7.5x10-pair", 750, 1000), true);
+  assert.equal(turned("10x15", 1500, 1000), true);
+  assert.equal(turned("10x15", 1000, 1500), false);
+  assert.equal(turned("10x15", 1000, 1000), false);
+});
+
+test("on the printer's own paper the sheet has no fixed size", () => {
+  const html = sheetHtml("10x15", "data:,", { width: 1500, height: 1000 }, true);
+  assert.doesNotMatch(html, /\din[;\s]/);
+  assert.match(html, /width: 100vh; height: 100vw/);
+});

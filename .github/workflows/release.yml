@@ -1,0 +1,86 @@
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ["*.md"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run smoke
+      - run: npm run build:mac
+      - name: Check that the app in the disk image starts
+        run: |
+          hdiutil attach dist/*.dmg -mountpoint /tmp/station -nobrowse -quiet
+          app="/tmp/station/Altazuz Print Station.app"
+          codesign --verify --deep --strict "$app"
+          "$app/Contents/MacOS/Altazuz Print Station" & pid=$!
+          sleep 10
+          kill -0 $pid
+          kill $pid
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac
+          path: dist/altazuz-print-station.dmg
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npx electron-builder --config builder.config.js --win nsis --publish never
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/altazuz-print-station.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Publish both files as one release
+        run: |
+          gh run download "$GITHUB_RUN_ID" --dir files
+          tag="v$(jq -r .version package.json)"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" files/*/* --clobber
+          else
+            gh release create "$tag" files/*/* --target "$GITHUB_SHA" \
+              --title "Altazuz Print Station ${tag#v}" --notes "For Windows and Mac (macOS 13 or later)."
+          fi
