@@ -27,21 +27,18 @@ jobs:
       - run: npm run smoke
       - name: Use the Apple certificate, when there is one
         env:
-          CERTIFICATE: ${{ secrets.CSC_LINK }}
-          PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          # Lines of NAME=value in base64: CSC_LINK, CSC_KEY_PASSWORD,
+          # APPLE_API_KEY_ID and APPLE_API_ISSUER.
+          SIGNING: ${{ secrets.MAC_SIGNING }}
           KEY: ${{ secrets.APPLE_API_KEY_P8 }}
-          KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
         run: |
-          [ -n "$CERTIFICATE" ] || exit 0
+          [ -n "$SIGNING" ] || exit 0
           printf '%s\n' "$KEY" > "$RUNNER_TEMP/apple.p8"
-          {
-            echo "CSC_LINK=$(printf '%s' "$CERTIFICATE" | tr -d '[:space:]')"
-            echo "CSC_KEY_PASSWORD=$PASSWORD"
-            echo "APPLE_API_KEY=$RUNNER_TEMP/apple.p8"
-            echo "APPLE_API_KEY_ID=$KEY_ID"
-            echo "APPLE_API_ISSUER=$ISSUER"
-          } >> "$GITHUB_ENV"
+          printf '%s' "$SIGNING" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/signing"
+          while IFS= read -r line; do echo "::add-mask::${line#*=}"; done < "$RUNNER_TEMP/signing"
+          cat "$RUNNER_TEMP/signing" >> "$GITHUB_ENV"
+          echo "APPLE_API_KEY=$RUNNER_TEMP/apple.p8" >> "$GITHUB_ENV"
+          rm "$RUNNER_TEMP/signing"
       - run: npm run build:mac
       - name: Check that the app in the disk image starts
         run: |
