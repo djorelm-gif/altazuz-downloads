@@ -57,7 +57,7 @@ export function openStation(
   const window = new BrowserWindow({
     width: 1280,
     height: 800,
-    backgroundColor: "#05261E",
+    backgroundColor: "#0A0A0A",
     webPreferences: {
       preload: join(PAGES, "preload.cjs"),
       sandbox: true,
