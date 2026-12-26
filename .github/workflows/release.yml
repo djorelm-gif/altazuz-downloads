@@ -3,19 +3,21 @@ name: Release
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    # check: builds and signs the same files without publishing them.
+    branches: [main, check]
     paths-ignore: ["*.md"]
 
 permissions:
   contents: read
 
 concurrency:
-  group: release
+  group: release-${{ github.ref }}
 
 jobs:
   mac:
     runs-on: macos-latest
-    timeout-minutes: 15
+    # Apple checks the app during the build, sometimes slowly.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -88,6 +90,7 @@ jobs:
 
   publish:
     needs: [mac, windows]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       actions: read

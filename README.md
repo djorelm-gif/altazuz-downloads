@@ -9,4 +9,4 @@ The app is not signed, so each system warns the first time it opens.
 
 This is a copy of the `desktop` folder of the Altazuz project. Changes are made there. Installed apps ask here for a newer version when they start.
 
-A push to `main` builds both files and publishes them as the release of the version in `package.json`.
+A push to `check` builds and signs both files without publishing them. A push to `main` builds both files and publishes them as the release of the version in `package.json`.
