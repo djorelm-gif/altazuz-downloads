@@ -6,8 +6,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { app, Menu } from "electron";
-import { openStation } from "../src/app.js";
+import { app, BrowserWindow, Menu } from "electron";
+import { openApp } from "../src/app.js";
 import { LAYOUTS, pageSizeMicrons } from "../src/layout.js";
 
 const output = process.argv.slice(2).find((arg) => !arg.startsWith("-") && !arg.endsWith(".js")) ??
@@ -29,11 +29,11 @@ const server = createServer(async (request, response) => {
     response.writeHead(302, { location: "/print-station", "set-cookie": "owner=ok; Path=/" });
     return response.end();
   }
-  if (pathname === "/print-station") {
+  if (pathname === "/print-station" || pathname === "/dashboard") {
     const signedIn = request.headers.cookie?.includes("owner=ok");
     response.writeHead(200, { "content-type": "text/html" });
     return response.end(signedIn
-      ? "<!doctype html><title>pick</title>"
+      ? `<!doctype html><title>${pathname === "/dashboard" ? "dashboard" : "pick"}</title>`
       : '<!doctype html><title>sign in</title><a href="/auth/start/google?next=/print-station">Google</a>');
   }
   if (pathname.startsWith("/pair/station/")) {
@@ -72,7 +72,7 @@ async function run() {
       install = reject;
     }),
   };
-  const { window, finishSignIn } = openStation(origin, {
+  const { window, views, select, finishSignIn } = openApp(origin, {
     openExternal: async (url) => void outside.push(url),
     updates,
     print: async (contents, request) => {
@@ -86,26 +86,29 @@ async function run() {
       jobs.push(request.layout);
     },
   });
-  const page = window.webContents;
+  const manage = views.manage.webContents;
+  const page = views.print.webContents;
   page.getPrintersAsync = async () => [{ name: "DNP", displayName: "DNP" }];
   const evaluate = (code) => page.executeJavaScript(code);
   const title = (text) => until(() => page.getTitle() === text && !page.isLoading());
 
   // Google's button goes to the computer's browser, and the app signs in with
   // what comes back.
-  await title("sign in");
-  await evaluate('document.querySelector("a").click()');
+  await until(() => manage.getTitle() === "sign in" && !manage.isLoading());
+  await manage.executeJavaScript('document.querySelector("a").click()');
   await until(() => outside.length === 1);
   const asked = new URL(outside[0]);
   assert.equal(asked.pathname, "/auth/start/google");
   assert.equal(await finishSignIn("com.altazuz.booth://signed-in?pass=good"), true);
+  await until(() => manage.getTitle() === "dashboard" && !manage.isLoading());
+  select("print");
   await title("pick");
   assert.equal(createHash("sha256").update(exchanged.secret).digest("hex"), asked.searchParams.get("app"));
   assert.equal(exchanged.next, "/print-station");
   assert.equal(await finishSignIn("com.altazuz.booth://signed-in?pass=good"), false, "works once");
 
   const { items } = Menu.getApplicationMenu().items[0].submenu;
-  items[1].click();
+  items[4].click();
   const onPage = (name) => until(() => page.getURL().includes(`/${name}?`) && !page.isLoading());
   await onPage("setup.html");
   assert.equal(await evaluate("getComputedStyle(document.body).display"), "grid", "page.css loads");
@@ -140,10 +143,26 @@ async function run() {
   assert.equal(jobs.length, 4);
   await assert.rejects(evaluate(send({ size: [9, 9], layout: "10x15", printer: "Other" })), /PRINTER_NOT_FOUND/);
 
-  window.loadFile(join(import.meta.dirname, "../src/offline.html"));
+  page.loadFile(join(import.meta.dirname, "../src/offline.html"));
   await until(() => page.getURL().endsWith("offline.html") && !page.isLoading());
   await evaluate("omypicSetup.retry()");
   await title("station"); // reopened from memory, with the cookie
+
+  // The dashboard's links: the booth gets its own window without this app's
+  // functions, and a station opens in the printing tab.
+  select("manage");
+  const open = (path) => manage.executeJavaScript(`void window.open("${path}")`, true);
+  await open("/booth/event-1");
+  await until(() => BrowserWindow.getAllWindows().some((w) => w.webContents.getURL().endsWith("/booth/event-1")));
+  const booth = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith("/booth/event-1"));
+  await until(() => !booth.webContents.isLoading());
+  assert.equal(await booth.webContents.executeJavaScript("typeof window.omypicDesktop"), "undefined");
+  booth.destroy();
+  await open("/print-station/event-2");
+  await until(() => page.getURL().endsWith("/print-station/event-2"));
+  assert.equal(window.contentView.children.at(-1), views.print, "the printing tab is in front");
+  const tabs = views.tabs.webContents;
+  await until(() => tabs.executeJavaScript('document.querySelector("[data-tab=print]").ariaSelected === "true"'));
 
   server.closeAllConnections();
   await new Promise((resolve) => server.close(resolve));
@@ -152,7 +171,7 @@ async function run() {
   assert.ok((await evaluate("document.querySelector('h1').textContent")).length > 0);
 
   // The update page: what it shows while it downloads, and when that fails.
-  await window.loadFile(join(import.meta.dirname, "../src/update.html"), {
+  await page.loadFile(join(import.meta.dirname, "../src/update.html"), {
     query: { lang: "en", "by-itself": "1", later: "1" },
   });
   const visible = () => evaluate("[...document.querySelectorAll('button, progress')].filter((e) => !e.hidden).map((e) => e.id || e.value)");

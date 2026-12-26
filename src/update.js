@@ -1,7 +1,7 @@
 const part = (id) => document.getElementById(id);
 const progress = document.querySelector("progress");
 const byItself = window.pageOption("by-itself") === "1";
-const later = window.pageOption("later") === "1";
+let later = window.pageOption("later") === "1";
 
 function show(running) {
   progress.hidden = !running;
@@ -21,6 +21,8 @@ part("now").addEventListener("click", async () => {
   if (await window.omypicSetup.update()) return;
   part("text").textContent = window.pageText("update.failed");
   part("download").hidden = false;
+  // Without internet nobody is kept out.
+  later = true;
   show(false);
 });
 part("download").addEventListener("click", () => window.omypicSetup.download());

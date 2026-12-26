@@ -1,5 +1,5 @@
 import { app } from "electron";
-import { openStation } from "./app.js";
+import { openApp } from "./app.js";
 import { SCHEME } from "./sign-in.js";
 import { createUpdates } from "./updates.js";
 
@@ -11,10 +11,10 @@ const ORIGIN = new URL(
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  let station = null;
+  let running = null;
   const comeBack = (address) => {
-    if (!station) return;
-    const { window, finishSignIn } = station;
+    if (!running) return;
+    const { window, finishSignIn } = running;
     if (window.isMinimized()) window.restore();
     window.focus();
     if (address) finishSignIn(address);
@@ -31,6 +31,6 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on("window-all-closed", () => app.quit());
   app.whenReady().then(() => {
-    station = openStation(ORIGIN, { updates: createUpdates() });
+    running = openApp(ORIGIN, { updates: createUpdates() });
   });
 }

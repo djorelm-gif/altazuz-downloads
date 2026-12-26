@@ -1,111 +1,159 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { app, BrowserWindow, ipcMain, Menu, net, shell } from "electron";
-import { parsePairLink, stationPath } from "./links.js";
-import { printSheet, withSheet } from "./print.js";
-import { parsePrintRequest } from "./request.js";
+import { app, BaseWindow, BrowserWindow, Menu, net, shell, systemPreferences, WebContentsView } from "electron";
+import { boothPath, parsePairLink, stationPath } from "./links.js";
+import { printSheet } from "./print.js";
+import { handle, registerPrinting } from "./printing.js";
 import { createSignIn, PICKER, providerOf } from "./sign-in.js";
 
 const PAGES = import.meta.dirname;
-const LOCAL_PAGES = ["setup.html", "offline.html", "update.html"].map(
+const LOCAL_PAGES = ["setup.html", "offline.html", "update.html", "tabs.html"].map(
   (name) => pathToFileURL(join(PAGES, name)).href,
 );
+const MANAGE = "/dashboard";
+const DAY_MS = 24 * 60 * 60 * 1000;
+const TABS_HEIGHT = 48;
+const BLACK = "#0A0A0A";
+const SAFE = { sandbox: true, contextIsolation: true, nodeIntegration: false };
 
-function handle(channel, isAllowed, run) {
-  ipcMain.handle(channel, (event, input) => {
-    const frame = event.senderFrame;
-    if (!frame || frame.parent || !isAllowed(frame.url)) throw new Error("NOT_ALLOWED");
-    return run(event, input);
-  });
-}
-
-function registerPrinting(appOrigin, print) {
-  const fromSite = (url) => new URL(url).origin === appOrigin;
-  // One sheet at a time keeps the order of the guests' photos.
-  let queue = Promise.resolve();
-
-  handle("printers:list", fromSite, async (event) => {
-    const printers = await event.sender.getPrintersAsync();
-    return printers.map(({ name, displayName }) => ({ name, displayName }));
-  });
-
-  handle("print", fromSite, async (event, input) => {
-    const request = parsePrintRequest(input);
-    const printers = await event.sender.getPrintersAsync();
-    if (printers.length === 0) throw new Error("NO_PRINTER");
-    if (request.printerName && !printers.some(({ name }) => name === request.printerName)) {
-      throw new Error("PRINTER_NOT_FOUND");
-    }
-    const job = queue.then(() =>
-      withSheet(request, (contents) => print(contents, request)),
-    );
-    queue = job.catch(() => {});
-    await job;
-  });
-}
-
-export function openStation(
+/**
+ * One window with two tabs: the site's dashboard and the print station. Both
+ * stay open, so photos keep printing while the operator manages events. The
+ * booth opens in a window of its own, over the whole screen.
+ */
+export function openApp(
   appOrigin,
   { print = printSheet, openExternal = (url) => shell.openExternal(url), updates = null } = {},
 ) {
   const stateFile = join(app.getPath("userData"), "station.json");
-  let station = readStation(stateFile);
+  const saved = readState(stateFile);
+  let { station } = saved;
+  // A required update waits only when this computer prints an event, or had a
+  // booth open in the last day. Restarting in the middle must not stop guests.
+  const midEvent = Date.now() - saved.booth < DAY_MS;
   let newVersion = null;
+  let active = "manage";
+  let boothWindow = null;
   const hebrew = app.getLocale().startsWith("he");
+  const t = (he, en) => (hebrew ? he : en);
 
-  const window = new BrowserWindow({
-    width: 1280,
-    height: 800,
-    backgroundColor: "#0A0A0A",
-    webPreferences: {
-      preload: join(PAGES, "preload.cjs"),
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false,
-    },
-  });
-  const { webContents } = window;
-  // did-fail-load shows the offline page, so a failed load needs nothing here.
-  const load = (url) => window.loadURL(url).catch(() => {});
-  const showLocal = (page, query = {}) =>
-    window
-      .loadFile(join(PAGES, page), { query: { lang: hebrew ? "he" : "en", ...query } })
-      .catch(() => {});
-  const showUpdate = () =>
-    showLocal("update.html", {
-      "by-itself": updates.byItself ? "1" : "0",
-      later: station ? "1" : "0",
+  const window = new BaseWindow({ width: 1280, height: 860, backgroundColor: BLACK, title: "Altazuz" });
+  const newView = () => {
+    const view = new WebContentsView({
+      webPreferences: { ...SAFE, preload: join(PAGES, "preload.cjs"), backgroundThrottling: false },
     });
-  // A required update waits only for an event that this computer prints.
-  const showPicker = () => (newVersion ? showUpdate() : load(appOrigin + PICKER));
-  const showStation = () => (station ? load(appOrigin + station) : showPicker());
+    view.setBackgroundColor(BLACK);
+    window.contentView.addChildView(view);
+    return view;
+  };
+  const views = { manage: newView(), print: newView(), tabs: newView() };
+  const contentsOf = (name) => views[name].webContents;
+  const paneOf = (contents) => (contents === contentsOf("print") ? "print" : "manage");
+
+  const layOut = () => {
+    const { width, height } = window.getContentBounds();
+    views.tabs.setBounds({ x: 0, y: 0, width, height: TABS_HEIGHT });
+    for (const name of ["manage", "print"]) {
+      views[name].setBounds({ x: 0, y: TABS_HEIGHT, width, height: Math.max(0, height - TABS_HEIGHT) });
+    }
+  };
+  window.on("resize", layOut);
+  layOut();
+
+  // did-fail-load shows the offline page, so a failed load needs nothing here.
+  const load = (name, url) => contentsOf(name).loadURL(url).catch(() => {});
+  const showLocal = (name, page, query = {}) =>
+    contentsOf(name)
+      .loadFile(join(PAGES, page), { query: { lang: t("he", "en"), ...query } })
+      .catch(() => {});
+  const showUpdate = (name) =>
+    showLocal(name, "update.html", {
+      "by-itself": updates.byItself ? "1" : "0",
+      later: station || midEvent ? "1" : "0",
+    });
+  const showPicker = () => (newVersion ? showUpdate("print") : load("print", appOrigin + PICKER));
+  const goHome = (name) => {
+    if (name === "print") return station ? load(name, appOrigin + station) : showPicker();
+    return newVersion ? showUpdate(name) : load(name, appOrigin + MANAGE);
+  };
+  const save = (changes) => writeFileSync(stateFile, JSON.stringify(Object.assign(saved, changes)));
   const remember = (path) => {
     station = path;
-    writeFileSync(stateFile, JSON.stringify({ station }));
+    save({ station });
   };
+
+  function select(name) {
+    active = name;
+    // The hidden tab stays underneath and keeps working.
+    window.contentView.addChildView(views[name]);
+    contentsOf("tabs").send("tabs:active", name);
+    contentsOf(name).focus();
+    const url = contentsOf(name).getURL();
+    // Not opened yet, or waiting for a sign-in that the other tab finished.
+    if (!url || url.startsWith(`${appOrigin}/login`)) goHome(name);
+  }
+
+  // The site signs in for one window address; the pane that asked then goes on.
   const signIn = createSignIn({
     appOrigin,
     openExternal,
-    load,
     fetch: (url, options) => net.fetch(url, options),
+    load: async (url) => {
+      const name = active;
+      await load(name, url);
+      if (name === "manage" && url.includes("/auth/app?")) goHome(name);
+    },
   });
+
+  function openBooth(url) {
+    save({ booth: Date.now() });
+    if (boothWindow) boothWindow.loadURL(url).catch(() => {});
+    else {
+      boothWindow = new BrowserWindow({
+        fullscreen: true,
+        backgroundColor: BLACK,
+        autoHideMenuBar: true,
+        webPreferences: { ...SAFE, backgroundThrottling: false },
+      });
+      boothWindow.on("closed", () => {
+        boothWindow = null;
+      });
+      const { webContents } = boothWindow;
+      // Esc brings back the frame of the window, where it can be closed.
+      webContents.on("before-input-event", (_event, { type, key }) => {
+        if (type === "keyDown" && key === "Escape") boothWindow?.setFullScreen(false);
+      });
+      webContents.on("will-navigate", (event) => {
+        if (new URL(event.url).origin !== appOrigin) event.preventDefault();
+      });
+      webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+      boothWindow.loadURL(url).catch(() => {});
+    }
+    boothWindow.focus();
+  }
 
   registerPrinting(appOrigin, print);
   const fromLocalPage = (url) => LOCAL_PAGES.includes(url.split("?")[0]);
-  handle("setup:retry", fromLocalPage, () => void showStation());
+  handle("tabs:select", fromLocalPage, (_event, name) => {
+    if (["manage", "print"].includes(name)) select(name);
+  });
+  handle("setup:retry", fromLocalPage, (event) => void goHome(paneOf(event.sender)));
   handle("setup:pick", fromLocalPage, () => void showPicker());
   handle("setup:connect", fromLocalPage, (_event, text) => {
     const link = parsePairLink(text, appOrigin);
-    if (link) load(link);
+    if (link) load("print", link);
     return Boolean(link);
   });
-  handle("update:later", fromLocalPage, () => void showStation());
+  handle("update:later", fromLocalPage, () => {
+    newVersion = null; // until the next start
+    for (const name of ["manage", "print"]) goHome(name);
+  });
   handle("update:download", fromLocalPage, () => openExternal(`${appOrigin}/downloads`));
-  handle("update:install", fromLocalPage, async () => {
+  handle("update:install", fromLocalPage, async (event) => {
     try {
       await updates.install((percent) => {
-        if (!window.isDestroyed()) webContents.send("update:progress", percent);
+        if (!event.sender.isDestroyed()) event.sender.send("update:progress", percent);
       });
       return true;
     } catch (error) {
@@ -114,42 +162,76 @@ export function openStation(
     }
   });
 
-  webContents.on("did-navigate", (_event, url) => {
+  for (const name of ["manage", "print"]) {
+    const contents = contentsOf(name);
+    contents.on("did-fail-load", (_event, code, _text, _url, isMainFrame) => {
+      const ABORTED = -3;
+      if (isMainFrame && code !== ABORTED) showLocal(name, "offline.html");
+    });
+    contents.on("will-navigate", (event) => {
+      const provider = providerOf(event.url, appOrigin);
+      if (provider) signIn.start(provider);
+      else if (boothPath(event.url, appOrigin)) openBooth(event.url);
+      else if (new URL(event.url).origin === appOrigin) return;
+      else if (event.url.startsWith("https://")) openExternal(event.url);
+      event.preventDefault();
+    });
+    contents.setWindowOpenHandler(({ url }) => {
+      if (boothPath(url, appOrigin)) openBooth(url);
+      else if (stationPath(url, appOrigin)) {
+        load("print", url);
+        select("print");
+      } else if (new URL(url).origin === appOrigin) {
+        // A page beside the dashboard. It gets nothing from this app.
+        return {
+          action: "allow",
+          overrideBrowserWindowOptions: { autoHideMenuBar: true, webPreferences: SAFE },
+        };
+      } else if (url.startsWith("https://")) openExternal(url);
+      return { action: "deny" };
+    });
+  }
+  contentsOf("print").on("did-navigate", (_event, url) => {
     const path = stationPath(url, appOrigin);
     if (path && path !== station) remember(path);
   });
-  webContents.on("did-fail-load", (_event, code, _text, _url, isMainFrame) => {
-    const ABORTED = -3;
-    if (isMainFrame && code !== ABORTED) showLocal("offline.html");
+
+  // The booth and the camera settings use the camera. Nothing else is given.
+  const { session } = contentsOf("manage");
+  session.setPermissionRequestHandler(async (_contents, permission, answer, { requestingUrl, mediaTypes }) => {
+    const ours = URL.canParse(requestingUrl) && new URL(requestingUrl).origin === appOrigin;
+    if (!ours || permission !== "media") return answer(ours && permission === "fullscreen");
+    if (mediaTypes?.includes("audio")) return answer(false);
+    answer(process.platform !== "darwin" || (await systemPreferences.askForMediaAccess("camera")));
   });
-  webContents.on("will-navigate", (event) => {
-    const provider = providerOf(event.url, appOrigin);
-    if (provider) signIn.start(provider);
-    if (provider || new URL(event.url).origin !== appOrigin) event.preventDefault();
-  });
-  webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith("https://")) openExternal(url);
-    return { action: "deny" };
-  });
-  webContents.session.setPermissionRequestHandler((_contents, _permission, answer) => answer(false));
 
   async function signOut() {
     remember(null);
-    await webContents.session.clearStorageData();
-    showPicker();
+    boothWindow?.close();
+    await session.clearStorageData();
+    for (const name of ["manage", "print"]) goHome(name);
   }
 
-  const t = (he, en) => (hebrew ? he : en);
+  const showInPrint = (show) => () => {
+    select("print");
+    show();
+  };
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       {
-        label: t("תחנת הדפסה", "Print station"),
+        label: t("אלתזוז", "Altazuz"),
         submenu: [
-          { label: t("אירוע אחר", "Another event"), click: showPicker },
-          { label: t("חיבור עם קישור", "Connect with a link"), click: () => showLocal("setup.html") },
-          { label: t("רענון", "Refresh"), accelerator: "F5", click: showStation },
-          { label: t("מסך מלא", "Full screen"), role: "togglefullscreen" },
+          { label: t("ניהול", "Manage"), accelerator: "CmdOrCtrl+1", click: () => select("manage") },
+          { label: t("הדפסה", "Printing"), accelerator: "CmdOrCtrl+2", click: () => select("print") },
           { type: "separator" },
+          { label: t("הדפסה לאירוע אחר", "Print for another event"), click: showInPrint(showPicker) },
+          {
+            label: t("חיבור הדפסה עם קישור", "Connect printing with a link"),
+            click: showInPrint(() => showLocal("print", "setup.html")),
+          },
+          { type: "separator" },
+          { label: t("רענון", "Refresh"), accelerator: "F5", click: () => contentsOf(active).reload() },
+          { label: t("מסך מלא", "Full screen"), role: "togglefullscreen" },
           { label: t("יציאה מהחשבון", "Sign out"), click: signOut },
           { label: t("סגירת התוכנה", "Quit"), role: "quit" },
         ],
@@ -167,19 +249,30 @@ export function openStation(
   );
 
   async function start() {
+    await showLocal("tabs", "tabs.html");
     newVersion = (await updates?.check()) ?? null;
-    if (newVersion) showUpdate();
-    else showStation();
+    if (window.isDestroyed()) return;
+    if (newVersion) showUpdate("manage");
+    else {
+      goHome("manage");
+      // Photos that wait print without anybody opening the tab.
+      if (station) goHome("print");
+    }
+    select("manage");
   }
   start();
-  return { window, finishSignIn: signIn.finish };
+  return { window, views, select, finishSignIn: signIn.finish };
 }
 
-function readStation(file) {
+function readState(file) {
   try {
-    const { station } = JSON.parse(readFileSync(file, "utf8"));
-    return /^\/print-station\/[\w-]+$/.test(station) ? station : null;
+    const { station, booth } = JSON.parse(readFileSync(file, "utf8"));
+    return {
+      station: /^\/print-station\/[\w-]+$/.test(station) ? station : null,
+      booth: Number(booth) || 0,
+    };
   } catch {
-    return null; // first launch, or a damaged file: ask for the event again
+    // First launch, or a damaged file: the operator picks the event again.
+    return { station: null, booth: 0 };
   }
 }

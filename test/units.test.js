@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LAYOUTS, pageSizeMicrons, sheetHtml } from "../src/layout.js";
-import { parsePairLink, stationPath } from "../src/links.js";
+import { boothPath, parsePairLink, stationPath } from "../src/links.js";
 import { parsePrintRequest } from "../src/request.js";
 import { createSignIn, providerOf } from "../src/sign-in.js";
 
@@ -97,4 +97,11 @@ test("a sign-in that failed, or was not started here, opens no account", async (
   assert.equal(await signIn.finish("com.altazuz.booth://signed-in?pass=p"), true);
   for (const url of loaded) assert.ok(url.startsWith(`${ORIGIN}/login?error=social`), url);
   assert.equal(loaded.length, 2);
+});
+
+test("only a booth of this site gets the booth's window", () => {
+  assert.equal(boothPath(`${ORIGIN}/booth/abc`, ORIGIN), "/booth/abc");
+  assert.equal(boothPath(`${ORIGIN}/pair/booth/abc?key=k`, ORIGIN), "/pair/booth/abc");
+  assert.equal(boothPath(`${ORIGIN}/booth-layout/abc`, ORIGIN), null);
+  assert.equal(boothPath("https://evil.example/booth/abc", ORIGIN), null);
 });

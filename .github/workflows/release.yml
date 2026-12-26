@@ -43,11 +43,11 @@ jobs:
       - name: Check that the app in the disk image starts
         run: |
           hdiutil attach dist/*.dmg -mountpoint /tmp/station -nobrowse -quiet
-          app="/tmp/station/Altazuz Print Station.app"
+          app="/tmp/station/Altazuz.app"
           codesign --verify --deep --strict "$app"
           # Signed, macOS has to accept it as it would after a download.
           if [ -n "$CSC_LINK" ]; then spctl --assess --type execute --verbose "$app"; fi
-          "$app/Contents/MacOS/Altazuz Print Station" & pid=$!
+          "$app/Contents/MacOS/Altazuz" & pid=$!
           sleep 10
           kill -0 $pid
           kill $pid
@@ -107,5 +107,5 @@ jobs:
             gh release upload "$tag" files/*/* --clobber
           else
             gh release create "$tag" files/*/* --target "$GITHUB_SHA" \
-              --title "Altazuz Print Station ${tag#v}" --notes "For Windows and Mac (macOS 13 or later)."
+              --title "Altazuz ${tag#v}" --notes "For Windows and Mac (macOS 13 or later)."
           fi

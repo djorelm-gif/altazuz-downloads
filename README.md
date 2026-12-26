@@ -1,6 +1,6 @@
-# Altazuz Print Station
+# Altazuz for Windows and Mac
 
-The print station of [Altazuz](https://altazuz.com) for Windows and Mac. It prints an event's photos on the computer's own printer.
+[Altazuz](https://altazuz.com) on a computer: manage events, open the photo booth, and print the photos on the computer's own printer.
 
 - [Download for Windows](https://github.com/djorelm-gif/altazuz-downloads/releases/latest/download/altazuz-print-station.exe)
 - [Download for Mac](https://github.com/djorelm-gif/altazuz-downloads/releases/latest/download/altazuz-print-station.dmg) (macOS 13 or later)

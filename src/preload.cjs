@@ -4,6 +4,8 @@ const { contextBridge, ipcRenderer } = require("electron");
 if (location.protocol === "file:") {
   contextBridge.exposeInMainWorld("omypicSetup", {
     connect: (link) => ipcRenderer.invoke("setup:connect", link),
+    selectTab: (name) => ipcRenderer.invoke("tabs:select", name),
+    onTab: (show) => ipcRenderer.on("tabs:active", (_event, name) => show(name)),
     pick: () => ipcRenderer.invoke("setup:pick"),
     retry: () => ipcRenderer.invoke("setup:retry"),
     update: () => ipcRenderer.invoke("update:install"),

@@ -8,7 +8,7 @@ const {
 
 const config = {
   appId: "com.altazuz.printstation",
-  productName: "Altazuz Print Station",
+  productName: "Altazuz",
   directories: { output: "dist", buildResources: "build" },
   files: ["src/**", "package.json"],
   electronLanguages: ["he", "en-US"],
@@ -26,6 +26,9 @@ const config = {
   mac: {
     icon: "build/icon.png",
     category: "public.app-category.photography",
+    extendInfo: { NSCameraUsageDescription: "The booth takes the guests' photos with the camera." },
+    entitlements: "build/entitlements.mac.plist",
+    entitlementsInherit: "build/entitlements.mac.plist",
     // One file for Apple silicon and Intel.
     // The zip is what an installed app updates from.
     target: ["dmg", "zip"].map((target) => ({ target, arch: "universal" })),
@@ -38,12 +41,13 @@ const config = {
   nsis: { oneClick: true, perMachine: false },
   appx: {
     applicationId: "Altazuz",
-    displayName: "Altazuz Print Station",
+    displayName: "Altazuz",
     identityName: STORE_IDENTITY_NAME || "Altazuz.PrintStation",
     publisher: STORE_PUBLISHER || "CN=Altazuz",
     publisherDisplayName: STORE_PUBLISHER_NAME || "Altazuz",
     backgroundColor: "#05261E",
     languages: ["he-IL", "en-US"],
+    capabilities: ["runFullTrust", "webcam"],
   },
 };
 

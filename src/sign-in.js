@@ -37,8 +37,7 @@ export function createSignIn({ appOrigin, openExternal, fetch, load }) {
       const mine = secret;
       secret = null;
       const path = pass && (await exchange(pass, mine));
-      if (path) load(appOrigin + path);
-      else failed();
+      await (path ? load(appOrigin + path) : failed());
       return true;
     },
   };
