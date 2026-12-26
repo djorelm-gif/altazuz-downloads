@@ -10,3 +10,7 @@ input { background: #151b30; color: inherit }
 button { background: #fff; color: #05261e; cursor: pointer }
 :focus-visible { outline: 3px solid #7db4ff; outline-offset: 2px }
 [role="alert"] { color: #ffb4b4; min-height: 1.5em }
+p { max-width: 560px }
+progress { width: 100% }
+.quiet { background: none; color: inherit }
+[hidden] { display: none }

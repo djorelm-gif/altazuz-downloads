@@ -25,12 +25,31 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run smoke
+      - name: Use the Apple certificate, when there is one
+        env:
+          CERTIFICATE: ${{ secrets.CSC_LINK }}
+          PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          KEY: ${{ secrets.APPLE_API_KEY_P8 }}
+          KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          [ -n "$CERTIFICATE" ] || exit 0
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/apple.p8"
+          {
+            echo "CSC_LINK=$(printf '%s' "$CERTIFICATE" | tr -d '[:space:]')"
+            echo "CSC_KEY_PASSWORD=$PASSWORD"
+            echo "APPLE_API_KEY=$RUNNER_TEMP/apple.p8"
+            echo "APPLE_API_KEY_ID=$KEY_ID"
+            echo "APPLE_API_ISSUER=$ISSUER"
+          } >> "$GITHUB_ENV"
       - run: npm run build:mac
       - name: Check that the app in the disk image starts
         run: |
           hdiutil attach dist/*.dmg -mountpoint /tmp/station -nobrowse -quiet
           app="/tmp/station/Altazuz Print Station.app"
           codesign --verify --deep --strict "$app"
+          # Signed, macOS has to accept it as it would after a download.
+          if [ -n "$CSC_LINK" ]; then spctl --assess --type execute --verbose "$app"; fi
           "$app/Contents/MacOS/Altazuz Print Station" & pid=$!
           sleep 10
           kill -0 $pid
@@ -38,7 +57,11 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: mac
-          path: dist/altazuz-print-station.dmg
+          path: |
+            dist/altazuz-print-station.dmg
+            dist/altazuz-print-station.zip
+            dist/*.blockmap
+            dist/latest-mac.yml
           if-no-files-found: error
           retention-days: 7
 
@@ -59,7 +82,10 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: windows
-          path: dist/altazuz-print-station.exe
+          path: |
+            dist/altazuz-print-station.exe
+            dist/*.blockmap
+            dist/latest.yml
           if-no-files-found: error
           retention-days: 7
 
@@ -77,6 +103,8 @@ jobs:
       - name: Publish both files as one release
         run: |
           gh run download "$GITHUB_RUN_ID" --dir files
+          # Without these two, installed apps never hear of the new version.
+          test -s files/windows/latest.yml && test -s files/mac/latest-mac.yml
           tag="v$(jq -r .version package.json)"
           if gh release view "$tag" > /dev/null 2>&1; then
             gh release upload "$tag" files/*/* --clobber

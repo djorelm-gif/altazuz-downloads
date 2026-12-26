@@ -1,11 +1,12 @@
 // Runs the real app against a stand-in website and saves each sheet as a PDF
 // instead of printing it. Usage: npm run smoke [-- output-folder]
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { app } from "electron";
+import { app, Menu } from "electron";
 import { openStation } from "../src/app.js";
 import { LAYOUTS, pageSizeMicrons } from "../src/layout.js";
 
@@ -15,8 +16,26 @@ mkdirSync(output, { recursive: true });
 app.setPath("userData", mkdtempSync(join(tmpdir(), "omypic-user-")));
 setTimeout(() => finish(new Error("Timed out")), 20_000).unref();
 
-const server = createServer((request, response) => {
+let exchanged;
+const server = createServer(async (request, response) => {
   const { pathname } = new URL(request.url, "http://localhost");
+  if (pathname === "/api/device/manage") {
+    let body = "";
+    for await (const part of request) body += part;
+    exchanged = JSON.parse(body);
+    return response.end(JSON.stringify({ path: "/auth/app?token_hash=t&next=/print-station" }));
+  }
+  if (pathname === "/auth/app") {
+    response.writeHead(302, { location: "/print-station", "set-cookie": "owner=ok; Path=/" });
+    return response.end();
+  }
+  if (pathname === "/print-station") {
+    const signedIn = request.headers.cookie?.includes("owner=ok");
+    response.writeHead(200, { "content-type": "text/html" });
+    return response.end(signedIn
+      ? "<!doctype html><title>pick</title>"
+      : '<!doctype html><title>sign in</title><a href="/auth/start/google?next=/print-station">Google</a>');
+  }
   if (pathname.startsWith("/pair/station/")) {
     response.writeHead(302, {
       location: "/print-station/event-1",
@@ -43,7 +62,19 @@ async function run() {
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
   const jobs = [];
-  const window = openStation(origin, {
+  const outside = [];
+  let install;
+  const updates = {
+    byItself: true,
+    check: async () => null,
+    install: (onProgress) => new Promise((_resolve, reject) => {
+      onProgress(40);
+      install = reject;
+    }),
+  };
+  const { window, finishSignIn } = openStation(origin, {
+    openExternal: async (url) => void outside.push(url),
+    updates,
     print: async (contents, request) => {
       const pageSize = pageSizeMicrons(LAYOUTS[request.layout]);
       const pdf = await contents.printToPDF({
@@ -60,7 +91,23 @@ async function run() {
   const evaluate = (code) => page.executeJavaScript(code);
   const title = (text) => until(() => page.getTitle() === text && !page.isLoading());
 
-  await until(() => page.getURL().endsWith("setup.html") && !page.isLoading());
+  // Google's button goes to the computer's browser, and the app signs in with
+  // what comes back.
+  await title("sign in");
+  await evaluate('document.querySelector("a").click()');
+  await until(() => outside.length === 1);
+  const asked = new URL(outside[0]);
+  assert.equal(asked.pathname, "/auth/start/google");
+  assert.equal(await finishSignIn("com.altazuz.booth://signed-in?pass=good"), true);
+  await title("pick");
+  assert.equal(createHash("sha256").update(exchanged.secret).digest("hex"), asked.searchParams.get("app"));
+  assert.equal(exchanged.next, "/print-station");
+  assert.equal(await finishSignIn("com.altazuz.booth://signed-in?pass=good"), false, "works once");
+
+  const { items } = Menu.getApplicationMenu().items[0].submenu;
+  items[1].click();
+  const onPage = (name) => until(() => page.getURL().includes(`/${name}?`) && !page.isLoading());
+  await onPage("setup.html");
   assert.equal(await evaluate("getComputedStyle(document.body).display"), "grid", "page.css loads");
   const submit = (link) =>
     evaluate(`document.querySelector("input").value = ${JSON.stringify(link)};
@@ -101,7 +148,19 @@ async function run() {
   server.closeAllConnections();
   await new Promise((resolve) => server.close(resolve));
   page.reload();
-  await until(() => page.getURL().endsWith("offline.html"));
+  await onPage("offline.html");
+  assert.ok((await evaluate("document.querySelector('h1').textContent")).length > 0);
+
+  // The update page: what it shows while it downloads, and when that fails.
+  await window.loadFile(join(import.meta.dirname, "../src/update.html"), {
+    query: { lang: "en", "by-itself": "1", later: "1" },
+  });
+  const visible = () => evaluate("[...document.querySelectorAll('button, progress')].filter((e) => !e.hidden).map((e) => e.id || e.value)");
+  assert.deepEqual(await visible(), ["now", "later"]);
+  await evaluate('document.getElementById("now").click()');
+  await until(async () => (await visible()).join() === "40");
+  install(new Error("no internet"));
+  await until(async () => (await visible()).join() === "now,download,later");
 }
 
 app.whenReady().then(run).then(() => finish(), finish);

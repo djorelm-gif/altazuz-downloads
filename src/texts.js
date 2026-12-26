@@ -1,0 +1,48 @@
+// The texts of the app's own pages. The site brings its own.
+const HE = {
+  "setup.title": "חיבור עם קישור",
+  "setup.label": "מדביקים את הקישור של תחנת ההדפסה מדף האירוע",
+  "setup.button": "חיבור",
+  "setup.back": "כניסה עם החשבון",
+  "setup.wrong": "הקישור לא מתאים. מעתיקים אותו שוב מדף האירוע.",
+  "offline.title": "מחכים לאינטרנט",
+  "offline.text": "ברגע שיהיה חיבור נמשיך לבד.",
+  "offline.button": "לנסות עכשיו",
+  "update.title": "צריך לעדכן את התוכנה",
+  "update.text": "יש גרסה חדשה. העדכון לוקח רגע, והתוכנה נפתחת לבד בסיום.",
+  "update.manual": "יש גרסה חדשה. מורידים אותה מהאתר ומתקינים במקום הקודמת.",
+  "update.now": "עדכון עכשיו",
+  "update.download": "להורדה מהאתר",
+  "update.later": "אחרי האירוע",
+  "update.running": "מורידים את הגרסה החדשה",
+  "update.failed": "העדכון לא ירד. בודקים את האינטרנט ומנסים שוב, או מורידים מהאתר.",
+};
+const EN = {
+  "setup.title": "Connect with a link",
+  "setup.label": "Paste the print station link from the event page",
+  "setup.button": "Connect",
+  "setup.back": "Sign in to your account",
+  "setup.wrong": "This link doesn't fit. Copy it again from the event page.",
+  "offline.title": "Waiting for the internet",
+  "offline.text": "We'll go on by ourselves once you're connected.",
+  "offline.button": "Try now",
+  "update.title": "Time to update the app",
+  "update.text": "There is a new version. It takes a moment, and the app opens again by itself.",
+  "update.manual": "There is a new version. Download it from the site and install it over this one.",
+  "update.now": "Update now",
+  "update.download": "Download from the site",
+  "update.later": "After the event",
+  "update.running": "Downloading the new version",
+  "update.failed": "The update didn't download. Check the internet connection and try again, or download it from the site.",
+};
+
+const query = new URLSearchParams(location.search);
+const hebrew = query.get("lang") !== "en";
+const texts = hebrew ? HE : EN;
+document.documentElement.lang = hebrew ? "he" : "en";
+document.documentElement.dir = hebrew ? "rtl" : "ltr";
+for (const part of document.querySelectorAll("[data-text]")) {
+  part.textContent = texts[part.dataset.text];
+}
+window.pageText = (name) => texts[name];
+window.pageOption = (name) => query.get(name);

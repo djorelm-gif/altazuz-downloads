@@ -5,5 +5,6 @@ form.addEventListener("submit", async (event) => {
   event.preventDefault();
   message.textContent = "";
   const accepted = await window.omypicSetup.connect(form.elements.link.value);
-  if (!accepted) message.textContent = "הקישור לא מתאים. העתיקו אותו שוב מדף האירוע.";
+  if (!accepted) message.textContent = window.pageText("setup.wrong");
 });
+document.querySelector(".quiet").addEventListener("click", () => window.omypicSetup.pick());

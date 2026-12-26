@@ -1,7 +1,7 @@
 {
   "name": "altazuz-print-station",
   "productName": "Altazuz Print Station",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Altazuz print station for Windows and Mac",
   "author": "Altazuz",
   "private": true,
@@ -18,5 +18,8 @@
   "devDependencies": {
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

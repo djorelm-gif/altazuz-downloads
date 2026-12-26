@@ -4,7 +4,12 @@ const { contextBridge, ipcRenderer } = require("electron");
 if (location.protocol === "file:") {
   contextBridge.exposeInMainWorld("omypicSetup", {
     connect: (link) => ipcRenderer.invoke("setup:connect", link),
+    pick: () => ipcRenderer.invoke("setup:pick"),
     retry: () => ipcRenderer.invoke("setup:retry"),
+    update: () => ipcRenderer.invoke("update:install"),
+    download: () => ipcRenderer.invoke("update:download"),
+    later: () => ipcRenderer.invoke("update:later"),
+    onProgress: (show) => ipcRenderer.on("update:progress", (_event, percent) => show(percent)),
   });
 } else {
   contextBridge.exposeInMainWorld("omypicDesktop", {

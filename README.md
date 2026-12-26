@@ -7,4 +7,6 @@ The print station of [Altazuz](https://altazuz.com) for Windows and Mac. It prin
 
 The app is not signed, so each system warns the first time it opens.
 
-This is a copy of the `desktop` folder of the Altazuz project. Changes are made there. A push to `main` builds both files and publishes them as the release of the version in `package.json`.
+This is a copy of the `desktop` folder of the Altazuz project. Changes are made there. Installed apps ask here for a newer version when they start.
+
+A push to `main` builds both files and publishes them as the release of the version in `package.json`.

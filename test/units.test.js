@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { LAYOUTS, pageSizeMicrons, sheetHtml } from "../src/layout.js";
 import { parsePairLink, stationPath } from "../src/links.js";
 import { parsePrintRequest } from "../src/request.js";
+import { createSignIn, providerOf } from "../src/sign-in.js";
 
 const ORIGIN = "https://photobox.example";
 const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]).buffer;
@@ -71,4 +72,29 @@ test("on the printer's own paper the sheet has no fixed size", () => {
   const html = sheetHtml("10x15", "data:,", { width: 1500, height: 1000 }, true);
   assert.doesNotMatch(html, /\din[;\s]/);
   assert.match(html, /width: 100vh; height: 100vw/);
+});
+
+test("only this site's Google and Apple buttons go to the browser", () => {
+  assert.equal(providerOf(`${ORIGIN}/auth/start/google?next=/x`, ORIGIN), "google");
+  assert.equal(providerOf(`${ORIGIN}/auth/start/other`, ORIGIN), null);
+  assert.equal(providerOf("https://evil.example/auth/start/google", ORIGIN), null);
+});
+
+test("a sign-in that failed, or was not started here, opens no account", async () => {
+  const loaded = [];
+  const signIn = createSignIn({
+    appOrigin: ORIGIN,
+    openExternal: async () => {},
+    load: (url) => loaded.push(url),
+    fetch: async () => ({ json: async () => ({ path: "https://evil.example/" }) }),
+  });
+  assert.equal(await signIn.finish("com.altazuz.booth://signed-in?pass=p"), false);
+  await signIn.start("apple");
+  assert.equal(await signIn.finish("https://evil.example/?pass=p"), false);
+  assert.equal(loaded.length, 0);
+  assert.equal(await signIn.finish("com.altazuz.booth://signed-in?problem=1"), true);
+  await signIn.start("apple");
+  assert.equal(await signIn.finish("com.altazuz.booth://signed-in?pass=p"), true);
+  for (const url of loaded) assert.ok(url.startsWith(`${ORIGIN}/login?error=social`), url);
+  assert.equal(loaded.length, 2);
 });

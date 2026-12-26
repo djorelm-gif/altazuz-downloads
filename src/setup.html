@@ -4,12 +4,14 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'">
 <title>Altazuz</title>
 <link rel="stylesheet" href="page.css">
-<h1>חיבור תחנת ההדפסה לאירוע</h1>
+<h1 data-text="setup.title"></h1>
 <form>
-  <label for="link">הדביקו את קישור תחנת ההדפסה מדף האירוע</label>
+  <label for="link" data-text="setup.label"></label>
   <input id="link" type="url" dir="ltr" required autofocus>
-  <button>חיבור</button>
+  <button data-text="setup.button"></button>
+  <button type="button" class="quiet" data-text="setup.back"></button>
   <p role="alert"></p>
 </form>
+<script src="texts.js"></script>
 <script src="setup.js"></script>
 </html>
