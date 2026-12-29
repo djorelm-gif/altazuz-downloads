@@ -1,5 +1,6 @@
 import { ipcMain } from "electron";
 import { withSheet } from "./print.js";
+import { openPrinterSettings } from "./printer-settings.js";
 import { parsePrintRequest } from "./request.js";
 
 /** Answers a page only when its address is allowed, and never a frame in it. */
@@ -11,7 +12,7 @@ export function handle(channel, isAllowed, run) {
   });
 }
 
-export function registerPrinting(appOrigin, print) {
+export function registerPrinting(appOrigin, print, openSettings = openPrinterSettings) {
   const fromSite = (url) => new URL(url).origin === appOrigin;
   // One sheet at a time keeps the order of the guests' photos.
   let queue = Promise.resolve();
@@ -19,6 +20,13 @@ export function registerPrinting(appOrigin, print) {
   handle("printers:list", fromSite, async (event) => {
     const printers = await event.sender.getPrintersAsync();
     return printers.map(({ name, displayName }) => ({ name, displayName }));
+  });
+
+  // Only a printer of this computer, and never words of the page's own.
+  handle("printers:settings", fromSite, async (event, name) => {
+    const printers = await event.sender.getPrintersAsync();
+    if (name && !printers.some((printer) => printer.name === name)) throw new Error("PRINTER_NOT_FOUND");
+    await openSettings(name || null);
   });
 
   handle("print", fromSite, async (event, input) => {

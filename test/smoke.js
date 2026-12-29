@@ -72,7 +72,9 @@ async function run() {
       install = reject;
     }),
   };
+  const settings = [];
   const { window, views, select, finishSignIn } = openApp(origin, {
+    openSettings: async (name) => void settings.push(name),
     openExternal: async (url) => void outside.push(url),
     updates,
     print: async (contents, request) => {
@@ -142,6 +144,9 @@ async function run() {
   ]);
   assert.equal(jobs.length, 4);
   await assert.rejects(evaluate(send({ size: [9, 9], layout: "10x15", printer: "Other" })), /PRINTER_NOT_FOUND/);
+  await evaluate('omypicDesktop.openPrinterSettings("DNP")');
+  await assert.rejects(evaluate('omypicDesktop.openPrinterSettings("Other")'), /PRINTER_NOT_FOUND/);
+  assert.deepEqual(settings, ["DNP"]);
 
   page.loadFile(join(import.meta.dirname, "../src/offline.html"));
   await until(() => page.getURL().endsWith("offline.html") && !page.isLoading());
@@ -158,7 +163,8 @@ async function run() {
   await until(() => !booth.webContents.isLoading());
   assert.equal(await booth.webContents.executeJavaScript("typeof window.omypicDesktop"), "undefined");
   booth.destroy();
-  await open("/print-station/event-2");
+  // A computer connected from the iPad does this by itself, without a click.
+  await manage.executeJavaScript('void window.open("/print-station/event-2")', false);
   await until(() => page.getURL().endsWith("/print-station/event-2"));
   assert.equal(window.contentView.children.at(-1), views.print, "the printing tab is in front");
   const tabs = views.tabs.webContents;

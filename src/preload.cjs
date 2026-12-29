@@ -17,5 +17,6 @@ if (location.protocol === "file:") {
   contextBridge.exposeInMainWorld("omypicDesktop", {
     listPrinters: () => ipcRenderer.invoke("printers:list"),
     print: (request) => ipcRenderer.invoke("print", request),
+    openPrinterSettings: (name) => ipcRenderer.invoke("printers:settings", name),
   });
 }

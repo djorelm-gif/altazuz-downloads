@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { LAYOUTS, pageSizeMicrons, sheetHtml } from "../src/layout.js";
 import { boothPath, parsePairLink, stationPath } from "../src/links.js";
 import { parsePrintRequest } from "../src/request.js";
+import { settingsOf } from "../src/settings-of.js";
 import { createSignIn, providerOf } from "../src/sign-in.js";
 
 const ORIGIN = "https://photobox.example";
@@ -104,4 +105,11 @@ test("only a booth of this site gets the booth's window", () => {
   assert.equal(boothPath(`${ORIGIN}/pair/booth/abc?key=k`, ORIGIN), "/pair/booth/abc");
   assert.equal(boothPath(`${ORIGIN}/booth-layout/abc`, ORIGIN), null);
   assert.equal(boothPath("https://evil.example/booth/abc", ORIGIN), null);
+});
+
+test("the printer's own settings open, and a name never becomes a command", () => {
+  assert.deepEqual(settingsOf("win32", "DNP DS-RX1").args, ["printui.dll,PrintUIEntry", "/e", "/n", '"DNP DS-RX1"']);
+  assert.deepEqual(settingsOf("win32", 'a" /dl /n "b'), { url: "ms-settings:printers" });
+  assert.deepEqual(settingsOf("win32", null), { url: "ms-settings:printers" });
+  assert.match(settingsOf("darwin", "DNP").url, /^x-apple\.systempreferences:/);
 });

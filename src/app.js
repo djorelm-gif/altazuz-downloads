@@ -24,7 +24,7 @@ const SAFE = { sandbox: true, contextIsolation: true, nodeIntegration: false };
  */
 export function openApp(
   appOrigin,
-  { print = printSheet, openExternal = (url) => shell.openExternal(url), updates = null } = {},
+  { print = printSheet, openSettings, openExternal = (url) => shell.openExternal(url), updates = null } = {},
 ) {
   const stateFile = join(app.getPath("userData"), "station.json");
   const saved = readState(stateFile);
@@ -133,7 +133,7 @@ export function openApp(
     boothWindow.focus();
   }
 
-  registerPrinting(appOrigin, print);
+  registerPrinting(appOrigin, print, openSettings);
   const fromLocalPage = (url) => LOCAL_PAGES.includes(url.split("?")[0]);
   handle("tabs:select", fromLocalPage, (_event, name) => {
     if (["manage", "print"].includes(name)) select(name);
@@ -226,7 +226,7 @@ export function openApp(
           { type: "separator" },
           { label: t("הדפסה לאירוע אחר", "Print for another event"), click: showInPrint(showPicker) },
           {
-            label: t("חיבור הדפסה עם קישור", "Connect printing with a link"),
+            label: t("חיבור ההדפסה באמצעות קישור", "Connect printing with a link"),
             click: showInPrint(() => showLocal("print", "setup.html")),
           },
           { type: "separator" },
