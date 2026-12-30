@@ -1,6 +1,7 @@
 import { ipcMain } from "electron";
 import { withSheet } from "./print.js";
 import { openPrinterSettings } from "./printer-settings.js";
+import { readPrinterStates } from "./printer-states.js";
 import { parsePrintRequest } from "./request.js";
 
 /** Answers a page only when its address is allowed, and never a frame in it. */
@@ -12,15 +13,18 @@ export function handle(channel, isAllowed, run) {
   });
 }
 
-export function registerPrinting(appOrigin, print, openSettings = openPrinterSettings) {
+export function registerPrinting(appOrigin, print, openSettings = openPrinterSettings, readStates = readPrinterStates) {
   const fromSite = (url) => new URL(url).origin === appOrigin;
-  // One sheet at a time keeps the order of the guests' photos.
-  let queue = Promise.resolve();
+  // One sheet at a time keeps the order of the guests' photos. Each printer has
+  // a queue of its own, so that one that hangs doesn't hold the other.
+  const queues = new Map();
 
   handle("printers:list", fromSite, async (event) => {
     const printers = await event.sender.getPrintersAsync();
     return printers.map(({ name, displayName }) => ({ name, displayName }));
   });
+
+  handle("printers:states", fromSite, async (event) => readStates(await event.sender.getPrintersAsync()));
 
   // Only a printer of this computer, and never words of the page's own.
   handle("printers:settings", fromSite, async (event, name) => {
@@ -36,10 +40,11 @@ export function registerPrinting(appOrigin, print, openSettings = openPrinterSet
     if (request.printerName && !printers.some(({ name }) => name === request.printerName)) {
       throw new Error("PRINTER_NOT_FOUND");
     }
+    const queue = queues.get(request.printerName) ?? Promise.resolve();
     const job = queue.then(() =>
       withSheet(request, (contents) => print(contents, request)),
     );
-    queue = job.catch(() => {});
+    queues.set(request.printerName, job.catch(() => {}));
     await job;
   });
 }

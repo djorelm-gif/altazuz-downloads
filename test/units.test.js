@@ -4,6 +4,7 @@ import { LAYOUTS, pageSizeMicrons, sheetHtml } from "../src/layout.js";
 import { boothPath, parsePairLink, stationPath } from "../src/links.js";
 import { parsePrintRequest } from "../src/request.js";
 import { settingsOf } from "../src/settings-of.js";
+import { cupsStates, windowsStates } from "../src/states-of.js";
 import { createSignIn, providerOf } from "../src/sign-in.js";
 
 const ORIGIN = "https://photobox.example";
@@ -112,4 +113,25 @@ test("the printer's own settings open, and a name never becomes a command", () =
   assert.deepEqual(settingsOf("win32", 'a" /dl /n "b'), { url: "ms-settings:printers" });
   assert.deepEqual(settingsOf("win32", null), { url: "ms-settings:printers" });
   assert.match(settingsOf("darwin", "DNP").url, /^x-apple\.systempreferences:/);
+});
+
+test("Windows tells which printer stopped", () => {
+  const read = (part) => windowsStates(JSON.stringify([{ name: "DNP", status: 0, jobs: 0, offline: false, ...part }]))[0];
+  assert.deepEqual(read({ jobs: 3 }), { name: "DNP", jobs: 3, trouble: null });
+  assert.equal(read({ status: 0x400 | 0x20000 }).trouble, null, "printing, with little ribbon left");
+  assert.equal(read({ status: 0x10 | 0x2 }).trouble, "paper");
+  assert.equal(read({ status: 0x80 }).trouble, "offline");
+  assert.equal(read({ offline: true }).trouble, "offline");
+  assert.equal(read({ status: 0x400000 }).trouble, "stopped");
+});
+
+test("a Mac tells which printer stopped", () => {
+  const read = (options, jobs = "") => cupsStates([{ name: "DNP_RX1", options }], jobs)[0];
+  const jobs = "DNP_RX1-12   orel  1024  Mon\nDNP_RX1-13   orel  1024  Mon\nDNP_RX1_2-14  orel  1024  Mon\n";
+  assert.deepEqual(read({ "printer-state": "3", "printer-state-reasons": "none" }, jobs), { name: "DNP_RX1", jobs: 2, trouble: null });
+  assert.equal(read({ "printer-state-reasons": "media-empty-error" }).trouble, "paper");
+  assert.equal(read({ "printer-state-reasons": "offline-report" }).trouble, "offline");
+  assert.equal(read({ "printer-state": "5", "printer-state-reasons": "paused" }).trouble, "stopped");
+  assert.equal(read({ "printer-state-reasons": "marker-supply-low-warning" }).trouble, null);
+  assert.equal(read({}, null).jobs, null);
 });

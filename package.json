@@ -1,7 +1,7 @@
 {
   "name": "altazuz-print-station",
   "productName": "Altazuz",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Altazuz for Windows and Mac: manage events, run the booth and print",
   "author": "Altazuz",
   "private": true,
