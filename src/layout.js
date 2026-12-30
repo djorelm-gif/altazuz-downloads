@@ -1,4 +1,4 @@
-const INCH = 25.4;
+export const INCH = 25.4;
 
 // Dye-sublimation "10x15" media is really 4x6 inches, so sizes are in inches.
 export const LAYOUTS = {
@@ -17,8 +17,7 @@ export function pageSizeMicrons({ width, height }) {
 
 // On the printer's own paper size the sheet fills whatever page the driver has.
 // The photo is turned to match its cell, then fills it; overflow is cropped evenly.
-export function sheetHtml(layoutName, dataUrl, image, printerPaper = false) {
-  const { width, height, cells } = LAYOUTS[layoutName];
+export function sheetHtml({ width, height, cells }, dataUrl, image, printerPaper = false) {
   const cellHeight = height / cells;
   const turn = image.width !== image.height && image.width > image.height !== width > cellHeight;
   const [w, h] = turn ? [cellHeight, width] : [width, cellHeight];

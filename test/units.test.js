@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { LAYOUTS, pageSizeMicrons, sheetHtml } from "../src/layout.js";
 import { boothPath, parsePairLink, stationPath } from "../src/links.js";
 import { parsePrintRequest } from "../src/request.js";
+import { cupsPapers, windowsPapers } from "../src/papers-of.js";
 import { settingsOf } from "../src/settings-of.js";
 import { cupsStates, windowsStates } from "../src/states-of.js";
 import { createSignIn, providerOf } from "../src/sign-in.js";
@@ -50,6 +51,8 @@ test("bad print requests are refused", () => {
     [{ copies: 11 }, "BAD_COPIES"],
     [{ copies: 1.5 }, "BAD_COPIES"],
     [{ printerPaper: "yes" }, "BAD_PAPER"],
+    [{ page: { width: 100 } }, "BAD_PAGE"],
+    [{ page: { width: 100, height: 9000 } }, "BAD_PAGE"],
   ]) {
     assert.throws(() => parsePrintRequest({ ...valid, ...change }), { message: code });
   }
@@ -57,13 +60,13 @@ test("bad print requests are refused", () => {
 
 test("a magnet pair is two cells on one 4x6 inch sheet", () => {
   assert.deepEqual(pageSizeMicrons(LAYOUTS["7.5x10-pair"]), { width: 101600, height: 152400 });
-  const html = sheetHtml("7.5x10-pair", "data:,", { width: 1000, height: 750 });
+  const html = sheetHtml(LAYOUTS["7.5x10-pair"], "data:,", { width: 1000, height: 750 });
   assert.equal(html.match(/class="cell"/g).length, 2);
   assert.doesNotMatch(html, /rotate/);
 });
 
 test("a photo is turned only when its direction differs from the cell", () => {
-  const turned = (layout, width, height) => sheetHtml(layout, "data:,", { width, height }).includes("rotate");
+  const turned = (layout, width, height) => sheetHtml(LAYOUTS[layout], "data:,", { width, height }).includes("rotate");
   assert.equal(turned("7.5x10-pair", 750, 1000), true);
   assert.equal(turned("10x15", 1500, 1000), true);
   assert.equal(turned("10x15", 1000, 1500), false);
@@ -71,7 +74,7 @@ test("a photo is turned only when its direction differs from the cell", () => {
 });
 
 test("on the printer's own paper the sheet has no fixed size", () => {
-  const html = sheetHtml("10x15", "data:,", { width: 1500, height: 1000 }, true);
+  const html = sheetHtml(LAYOUTS["10x15"], "data:,", { width: 1500, height: 1000 }, true);
   assert.doesNotMatch(html, /\din[;\s]/);
   assert.match(html, /width: 100vh; height: 100vw/);
 });
@@ -134,4 +137,19 @@ test("a Mac tells which printer stopped", () => {
   assert.equal(read({ "printer-state": "5", "printer-state-reasons": "paused" }).trouble, "stopped");
   assert.equal(read({ "printer-state-reasons": "marker-supply-low-warning" }).trouble, null);
   assert.equal(read({}, null).jobs, null);
+});
+
+test("a page of any size is printed whole", () => {
+  const { sheet } = parsePrintRequest({ image: jpeg, page: { width: 152.4, height: 203.2 } });
+  assert.deepEqual(pageSizeMicrons(sheet), { width: 152400, height: 203200 });
+  assert.equal(sheet.cells, 1);
+});
+
+test("the page set in the printer is read on Windows and on a Mac", () => {
+  const windows = windowsPapers('{"current":{"name":"6x8","width":600,"height":800},"all":[{"name":"6x8","width":600,"height":800},{"name":"None","width":0,"height":0}]}');
+  assert.deepEqual(windows, { current: { name: "6x8", width: 152.4, height: 203.2 }, all: [{ name: "6x8", width: 152.4, height: 203.2 }] });
+  const mac = cupsPapers("ColorModel/Color: *RGB\nPageSize/Media Size: A4 *w432h576 4x6 100x150mm Custom.WIDTHxHEIGHT\n");
+  assert.deepEqual(mac.current, { name: "w432h576", width: 152.4, height: 203.2 });
+  assert.deepEqual(mac.all.map(({ width }) => width), [210, 152.4, 101.6, 100]);
+  assert.deepEqual(cupsPapers(""), { current: null, all: [] });
 });

@@ -1,4 +1,4 @@
-import { LAYOUTS } from "./layout.js";
+import { INCH, LAYOUTS } from "./layout.js";
 
 const MAX_IMAGE_BYTES = 40 * 1024 * 1024;
 
@@ -8,7 +8,7 @@ const SIGNATURES = [
 ];
 
 export function parsePrintRequest(input) {
-  const { image, printerName, layout = "10x15", copies = 1, printerPaper = false } = input ?? {};
+  const { image, printerName, layout = "10x15", copies = 1, printerPaper = false, page } = input ?? {};
   if (!(image instanceof ArrayBuffer) || image.byteLength === 0) throw new Error("IMAGE_REQUIRED");
   if (image.byteLength > MAX_IMAGE_BYTES) throw new Error("IMAGE_TOO_LARGE");
   // Without a name the sheet goes to the default printer of the computer.
@@ -20,6 +20,10 @@ export function parsePrintRequest(input) {
 
   if (typeof printerPaper !== "boolean") throw new Error("BAD_PAPER");
 
+  // In millimeters. From a small label to the largest photo paper.
+  const isSide = (side) => Number.isFinite(side) && side >= 40 && side <= 1000;
+  if (page !== undefined && !(isSide(page?.width) && isSide(page?.height))) throw new Error("BAD_PAGE");
+
   const bytes = Buffer.from(image);
   const match = SIGNATURES.find(([, signature]) => signature.every((byte, i) => bytes[i] === byte));
   if (!match) throw new Error("NOT_A_JPEG_OR_PNG");
@@ -27,6 +31,7 @@ export function parsePrintRequest(input) {
     dataUrl: `data:${match[0]};base64,${bytes.toString("base64")}`,
     printerName,
     layout,
+    sheet: page ? { width: page.width / INCH, height: page.height / INCH, cells: 1 } : LAYOUTS[layout],
     copies,
     printerPaper,
   };

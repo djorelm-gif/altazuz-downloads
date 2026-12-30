@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { app, BrowserWindow, Menu } from "electron";
 import { openApp } from "../src/app.js";
-import { LAYOUTS, pageSizeMicrons } from "../src/layout.js";
+import { pageSizeMicrons } from "../src/layout.js";
 
 const output = process.argv.slice(2).find((arg) => !arg.startsWith("-") && !arg.endsWith(".js")) ??
   mkdtempSync(join(tmpdir(), "omypic-smoke-"));
@@ -78,7 +78,7 @@ async function run() {
     openExternal: async (url) => void outside.push(url),
     updates,
     print: async (contents, request) => {
-      const pageSize = pageSizeMicrons(LAYOUTS[request.layout]);
+      const pageSize = pageSizeMicrons(request.sheet);
       const pdf = await contents.printToPDF({
         printBackground: true,
         margins: { top: 0, bottom: 0, left: 0, right: 0 },

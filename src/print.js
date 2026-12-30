@@ -3,11 +3,11 @@ import { rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BrowserWindow } from "electron";
-import { LAYOUTS, pageSizeMicrons, sheetHtml } from "./layout.js";
+import { pageSizeMicrons, sheetHtml } from "./layout.js";
 
 // Opens the sheet in a hidden window. The HTML goes through a file because a
 // photo is larger than the length Chromium accepts for a data: address.
-export async function withSheet({ layout, dataUrl, printerPaper }, action) {
+export async function withSheet({ sheet, dataUrl, printerPaper }, action) {
   const file = join(tmpdir(), `omypic-${randomUUID()}.html`);
   const window = new BrowserWindow({
     show: false,
@@ -15,7 +15,7 @@ export async function withSheet({ layout, dataUrl, printerPaper }, action) {
   });
   try {
     const image = await measure(window, dataUrl, file);
-    await writeFile(file, sheetHtml(layout, dataUrl, image, printerPaper));
+    await writeFile(file, sheetHtml(sheet, dataUrl, image, printerPaper));
     await window.loadFile(file);
     await decode(window);
     return await action(window.webContents);
@@ -44,7 +44,7 @@ function decode(window) {
 
 // Resolves when the computer accepts the job. That does not prove paper came out:
 // an empty or jammed printer still shows only in its print queue.
-export function printSheet(contents, { printerName, layout, copies, printerPaper }) {
+export function printSheet(contents, { printerName, sheet, copies, printerPaper }) {
   return new Promise((resolve, reject) => {
     contents.print(
       {
@@ -58,7 +58,7 @@ export function printSheet(contents, { printerName, layout, copies, printerPaper
         // is then chosen in the printer's settings on the computer.
         ...(printerPaper
           ? { usePrinterDefaultPageSize: true }
-          : { pageSize: pageSizeMicrons(LAYOUTS[layout]) }),
+          : { pageSize: pageSizeMicrons(sheet) }),
       },
       (accepted, reason) => (accepted ? resolve() : reject(new Error(`PRINT_FAILED: ${reason}`))),
     );

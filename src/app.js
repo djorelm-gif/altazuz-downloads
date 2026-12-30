@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, BaseWindow, BrowserWindow, Menu, net, shell, systemPreferences, WebContentsView } from "electron";
 import { boothPath, parsePairLink, stationPath } from "./links.js";
+import { registerMagnets } from "./magnets.js";
 import { printSheet } from "./print.js";
 import { handle, registerPrinting } from "./printing.js";
 import { createSignIn, PICKER, providerOf } from "./sign-in.js";
@@ -12,6 +13,8 @@ const LOCAL_PAGES = ["setup.html", "offline.html", "update.html", "tabs.html"].m
   (name) => pathToFileURL(join(PAGES, name)).href,
 );
 const MANAGE = "/dashboard";
+/** The site keeps this part on the computer: public/magnets-sw.js. */
+const MAGNETS = "/dashboard/magnets";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TABS_HEIGHT = 48;
 const BLACK = "#0A0A0A";
@@ -24,7 +27,7 @@ const SAFE = { sandbox: true, contextIsolation: true, nodeIntegration: false };
  */
 export function openApp(
   appOrigin,
-  { print = printSheet, openSettings, openExternal = (url) => shell.openExternal(url), updates = null } = {},
+  { print = printSheet, openSettings, openExternal = (url) => shell.openExternal(url), updates = null, photos } = {},
 ) {
   const stateFile = join(app.getPath("userData"), "station.json");
   const saved = readState(stateFile);
@@ -134,11 +137,13 @@ export function openApp(
   }
 
   registerPrinting(appOrigin, print, openSettings);
+  registerMagnets(appOrigin, contentsOf("manage"), { base: photos });
   const fromLocalPage = (url) => LOCAL_PAGES.includes(url.split("?")[0]);
   handle("tabs:select", fromLocalPage, (_event, name) => {
     if (["manage", "print"].includes(name)) select(name);
   });
   handle("setup:retry", fromLocalPage, (event) => void goHome(paneOf(event.sender)));
+  handle("setup:magnets", fromLocalPage, () => void load("manage", appOrigin + MAGNETS));
   handle("setup:pick", fromLocalPage, () => void showPicker());
   handle("setup:connect", fromLocalPage, (_event, text) => {
     const link = parsePairLink(text, appOrigin);
@@ -166,7 +171,9 @@ export function openApp(
     const contents = contentsOf(name);
     contents.on("did-fail-load", (_event, code, _text, _url, isMainFrame) => {
       const ABORTED = -3;
-      if (isMainFrame && code !== ABORTED) showLocal(name, "offline.html");
+      if (isMainFrame && code !== ABORTED) {
+        showLocal(name, "offline.html", { magnets: name === "manage" ? "1" : "0" });
+      }
     });
     contents.on("will-navigate", (event) => {
       const provider = providerOf(event.url, appOrigin);

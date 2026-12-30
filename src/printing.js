@@ -1,5 +1,6 @@
 import { ipcMain } from "electron";
 import { withSheet } from "./print.js";
+import { readPrinterPapers } from "./printer-papers.js";
 import { openPrinterSettings } from "./printer-settings.js";
 import { readPrinterStates } from "./printer-states.js";
 import { parsePrintRequest } from "./request.js";
@@ -13,7 +14,13 @@ export function handle(channel, isAllowed, run) {
   });
 }
 
-export function registerPrinting(appOrigin, print, openSettings = openPrinterSettings, readStates = readPrinterStates) {
+export function registerPrinting(
+  appOrigin,
+  print,
+  openSettings = openPrinterSettings,
+  readStates = readPrinterStates,
+  readPapers = readPrinterPapers,
+) {
   const fromSite = (url) => new URL(url).origin === appOrigin;
   // One sheet at a time keeps the order of the guests' photos. Each printer has
   // a queue of its own, so that one that hangs doesn't hold the other.
@@ -27,11 +34,13 @@ export function registerPrinting(appOrigin, print, openSettings = openPrinterSet
   handle("printers:states", fromSite, async (event) => readStates(await event.sender.getPrintersAsync()));
 
   // Only a printer of this computer, and never words of the page's own.
-  handle("printers:settings", fromSite, async (event, name) => {
-    const printers = await event.sender.getPrintersAsync();
+  const known = async ({ sender }, name) => {
+    const printers = await sender.getPrintersAsync();
     if (name && !printers.some((printer) => printer.name === name)) throw new Error("PRINTER_NOT_FOUND");
-    await openSettings(name || null);
-  });
+    return name || null;
+  };
+  handle("printers:settings", fromSite, async (event, name) => openSettings(await known(event, name)));
+  handle("printers:papers", fromSite, async (event, name) => readPapers(await known(event, name)));
 
   handle("print", fromSite, async (event, input) => {
     const request = parsePrintRequest(input);

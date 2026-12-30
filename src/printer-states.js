@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { run, runPowerShell } from "./run.js";
 import { cupsStates, WINDOWS_SCRIPT, windowsStates } from "./states-of.js";
 
 /**
@@ -10,20 +10,5 @@ export async function readPrinterStates(printers) {
     const jobs = await run("lpstat", ["-o"]).catch(() => null);
     return cupsStates(printers, jobs);
   }
-  // Encoded, so that nothing in it is read by the command line.
-  const script = Buffer.from(WINDOWS_SCRIPT, "utf16le").toString("base64");
-  return windowsStates(
-    await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", script]),
-  );
-}
-
-function run(command, args) {
-  return new Promise((resolve, reject) => {
-    execFile(
-      command,
-      args,
-      { timeout: 15_000, windowsHide: true, maxBuffer: 1024 * 1024, env: { ...process.env, LC_ALL: "C" } },
-      (error, stdout) => (error ? reject(error) : resolve(stdout)),
-    );
-  });
+  return windowsStates(await runPowerShell(WINDOWS_SCRIPT));
 }
