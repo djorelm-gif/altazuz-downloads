@@ -29,11 +29,11 @@ const server = createServer(async (request, response) => {
     response.writeHead(302, { location: "/print-station", "set-cookie": "owner=ok; Path=/" });
     return response.end();
   }
-  if (pathname === "/print-station" || pathname === "/dashboard") {
+  if (["/print-station", "/dashboard", "/dashboard/magnets"].includes(pathname)) {
     const signedIn = request.headers.cookie?.includes("owner=ok");
     response.writeHead(200, { "content-type": "text/html" });
     return response.end(signedIn
-      ? `<!doctype html><title>${pathname === "/dashboard" ? "dashboard" : "pick"}</title>`
+      ? `<!doctype html><title>${pathname === "/print-station" ? "pick" : pathname.split("/").at(-1)}</title>`
       : '<!doctype html><title>sign in</title><a href="/auth/start/google?next=/print-station">Google</a>');
   }
   if (pathname.startsWith("/pair/station/")) {
@@ -110,7 +110,7 @@ async function run() {
   assert.equal(await finishSignIn("com.altazuz.booth://signed-in?pass=good"), false, "works once");
 
   const { items } = Menu.getApplicationMenu().items[0].submenu;
-  items[4].click();
+  items[5].click();
   const onPage = (name) => until(() => page.getURL().includes(`/${name}?`) && !page.isLoading());
   await onPage("setup.html");
   assert.equal(await evaluate("getComputedStyle(document.body).display"), "grid", "page.css loads");
@@ -152,6 +152,25 @@ async function run() {
   await until(() => page.getURL().endsWith("offline.html") && !page.isLoading());
   await evaluate("omypicSetup.retry()");
   await title("station"); // reopened from memory, with the cookie
+
+  // The magnets have a tab, and the dashboard's page says which tab is lit.
+  const bar = views.tabs.webContents;
+  const press = (tab) => bar.executeJavaScript(`document.querySelector("[data-tab=${tab}]").click()`);
+  const lit = (tab) => until(() => bar.executeJavaScript(`document.querySelector("[aria-selected=true]")?.dataset.tab === "${tab}"`));
+  const managing = (name) => until(() => manage.getTitle() === name && !manage.isLoading());
+  await press("magnets");
+  await managing("magnets");
+  await lit("magnets");
+  assert.equal(window.contentView.children.at(-1), views.manage, "the magnets are in front");
+  await press("print");
+  await lit("print");
+  await press("manage");
+  await managing("dashboard");
+  await lit("manage");
+  await manage.executeJavaScript('void history.pushState(null, "", "/dashboard/magnets/event-1")');
+  await lit("magnets");
+  await press("manage");
+  await managing("dashboard");
 
   // The dashboard's links: the booth gets its own window without this app's
   // functions, and a station opens in the printing tab.

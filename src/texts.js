@@ -1,6 +1,7 @@
 // The texts of the app's own pages. The site brings its own.
 const HE = {
   "tabs.manage": "ניהול",
+  "tabs.magnets": "מגנטים",
   "tabs.print": "הדפסה",
   "setup.title": "חיבור באמצעות קישור",
   "setup.label": "הדביקו את הקישור של תחנת ההדפסה שבדף האירוע",
@@ -22,6 +23,7 @@ const HE = {
 };
 const EN = {
   "tabs.manage": "Manage",
+  "tabs.magnets": "Magnets",
   "tabs.print": "Printing",
   "setup.title": "Connect with a link",
   "setup.label": "Paste the print station link from the event page",

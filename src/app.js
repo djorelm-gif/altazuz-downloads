@@ -21,9 +21,10 @@ const BLACK = "#0A0A0A";
 const SAFE = { sandbox: true, contextIsolation: true, nodeIntegration: false };
 
 /**
- * One window with two tabs: the site's dashboard and the print station. Both
- * stay open, so photos keep printing while the operator manages events. The
- * booth opens in a window of its own, over the whole screen.
+ * One window with the site's dashboard and the print station. Both stay open,
+ * so photos keep printing while the operator manages events. The magnets have a
+ * tab too, which opens their part of the dashboard. The booth opens in a window
+ * of its own, over the whole screen.
  */
 export function openApp(
   appOrigin,
@@ -86,11 +87,30 @@ export function openApp(
     save({ station });
   };
 
+  const isMagnets = (url) => {
+    const { origin, pathname } = new URL(url || "about:blank");
+    return origin === appOrigin && (pathname === MAGNETS || pathname.startsWith(`${MAGNETS}/`));
+  };
+  /** The dashboard has two tabs: which one is lit follows from its page. */
+  const showTab = () => {
+    const tab = active === "manage" && isMagnets(contentsOf("manage").getURL()) ? "magnets" : active;
+    contentsOf("tabs").send("tabs:active", tab);
+  };
+  function openTab(tab) {
+    if (tab === "print") return select("print");
+    select("manage");
+    const url = contentsOf("manage").getURL();
+    // An update that is needed, or a sign-in, comes first.
+    if (newVersion || url.startsWith(`${appOrigin}/login`)) return;
+    if (tab === "magnets" && !isMagnets(url)) load("manage", appOrigin + MAGNETS);
+    else if (tab === "manage" && isMagnets(url)) load("manage", appOrigin + MANAGE);
+  }
+
   function select(name) {
     active = name;
     // The hidden tab stays underneath and keeps working.
     window.contentView.addChildView(views[name]);
-    contentsOf("tabs").send("tabs:active", name);
+    showTab();
     contentsOf(name).focus();
     const url = contentsOf(name).getURL();
     // Not opened yet, or waiting for a sign-in that the other tab finished.
@@ -140,7 +160,7 @@ export function openApp(
   registerMagnets(appOrigin, contentsOf("manage"), { base: photos });
   const fromLocalPage = (url) => LOCAL_PAGES.includes(url.split("?")[0]);
   handle("tabs:select", fromLocalPage, (_event, name) => {
-    if (["manage", "print"].includes(name)) select(name);
+    if (["manage", "magnets", "print"].includes(name)) openTab(name);
   });
   handle("setup:retry", fromLocalPage, (event) => void goHome(paneOf(event.sender)));
   handle("setup:magnets", fromLocalPage, () => void load("manage", appOrigin + MAGNETS));
@@ -198,6 +218,8 @@ export function openApp(
       return { action: "deny" };
     });
   }
+  contentsOf("manage").on("did-navigate", showTab);
+  contentsOf("manage").on("did-navigate-in-page", showTab);
   contentsOf("print").on("did-navigate", (_event, url) => {
     const path = stationPath(url, appOrigin);
     if (path && path !== station) remember(path);
@@ -228,8 +250,9 @@ export function openApp(
       {
         label: t("אלתזוז", "Altazuz"),
         submenu: [
-          { label: t("ניהול", "Manage"), accelerator: "CmdOrCtrl+1", click: () => select("manage") },
-          { label: t("הדפסה", "Printing"), accelerator: "CmdOrCtrl+2", click: () => select("print") },
+          { label: t("ניהול", "Manage"), accelerator: "CmdOrCtrl+1", click: () => openTab("manage") },
+          { label: t("מגנטים", "Magnets"), accelerator: "CmdOrCtrl+2", click: () => openTab("magnets") },
+          { label: t("הדפסה", "Printing"), accelerator: "CmdOrCtrl+3", click: () => openTab("print") },
           { type: "separator" },
           { label: t("הדפסה לאירוע אחר", "Print for another event"), click: showInPrint(showPicker) },
           {

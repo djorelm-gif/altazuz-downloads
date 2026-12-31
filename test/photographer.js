@@ -83,7 +83,10 @@ async function run() {
     }
     await evaluate('document.querySelector("button[type=submit]").click()');
     await until("the dashboard", 'location.pathname.startsWith("/dashboard")');
-    await page.loadURL(`${SITE}/dashboard/magnets`);
+    await views.tabs.webContents.executeJavaScript('document.querySelector("[data-tab=magnets]").click()');
+    await until("the list of events", 'location.pathname === "/dashboard/magnets"');
+    if (SCREEN_SHOTS) writeFileSync(join(SCREEN_SHOTS, "0-tabs.png"), (await views.tabs.webContents.capturePage()).toPNG());
+    await shot("0-events");
     await click(TITLE);
     await text("טענו תמונות, והן ייכנסו למסגרת");
     assert.deepEqual(readdirSync(join(HOME, "Pictures", "Altazuz")), [TITLE], "the event's folder is made");
