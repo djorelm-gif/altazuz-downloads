@@ -10,9 +10,3 @@ export function run(command, args, env = {}) {
     );
   });
 }
-
-export function runPowerShell(script, env) {
-  // Encoded, so that nothing in it is read by the command line.
-  const encoded = Buffer.from(script, "utf16le").toString("base64");
-  return run("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], env);
-}

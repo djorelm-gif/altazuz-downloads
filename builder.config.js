@@ -24,6 +24,8 @@ const config = {
     artifactName: "altazuz-print-station.${ext}",
   },
   mac: {
+    // Only Windows is asked through koffi (src/winspool.js).
+    files: ["!node_modules/koffi", "!node_modules/@koromix"],
     icon: "build/icon.png",
     category: "public.app-category.photography",
     extendInfo: { NSCameraUsageDescription: "The booth takes the guests' photos with the camera." },

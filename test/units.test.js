@@ -6,6 +6,7 @@ import { parsePrintRequest } from "../src/request.js";
 import { cupsPapers, windowsPapers } from "../src/papers-of.js";
 import { settingsOf } from "../src/settings-of.js";
 import { cupsStates, windowsStates } from "../src/states-of.js";
+import { pageSet } from "../src/winspool.js";
 import { createSignIn, providerOf } from "../src/sign-in.js";
 
 const ORIGIN = "https://photobox.example";
@@ -119,7 +120,7 @@ test("the printer's own settings open, and a name never becomes a command", () =
 });
 
 test("Windows tells which printer stopped", () => {
-  const read = (part) => windowsStates(JSON.stringify([{ name: "DNP", status: 0, jobs: 0, offline: false, ...part }]))[0];
+  const read = (part) => windowsStates([{ name: "DNP", status: 0, jobs: 0, offline: false, ...part }])[0];
   assert.deepEqual(read({ jobs: 3 }), { name: "DNP", jobs: 3, trouble: null });
   assert.equal(read({ status: 0x400 | 0x20000 }).trouble, null, "printing, with little ribbon left");
   assert.equal(read({ status: 0x10 | 0x2 }).trouble, "paper");
@@ -146,8 +147,19 @@ test("a page of any size is printed whole", () => {
 });
 
 test("the page set in the printer is read on Windows and on a Mac", () => {
-  const windows = windowsPapers('{"current":{"name":"6x8","width":600,"height":800},"all":[{"name":"6x8","width":600,"height":800},{"name":"None","width":0,"height":0}]}');
+  const sheet = { id: 300, name: "6x8", width: 1524, height: 2032 };
+  const mode = Buffer.alloc(220);
+  mode.writeUInt32LE(0x2, 72);
+  mode.writeInt16LE(300, 78);
+  const windows = windowsPapers({
+    current: pageSet(mode, [sheet]),
+    all: [sheet, { id: 0, name: "None", width: 0, height: 0 }],
+  });
   assert.deepEqual(windows, { current: { name: "6x8", width: 152.4, height: 203.2 }, all: [{ name: "6x8", width: 152.4, height: 203.2 }] });
+  mode.writeUInt32LE(0xc, 72);
+  mode.writeInt16LE(1500, 80);
+  mode.writeInt16LE(1000, 82);
+  assert.deepEqual(windowsPapers({ current: pageSet(mode, [sheet]), all: [] }).current, { name: "", width: 100, height: 150 });
   const mac = cupsPapers("ColorModel/Color: *RGB\nPageSize/Media Size: A4 *w432h576 4x6 100x150mm Custom.WIDTHxHEIGHT\n");
   assert.deepEqual(mac.current, { name: "w432h576", width: 152.4, height: 203.2 });
   assert.deepEqual(mac.all.map(({ width }) => width), [210, 152.4, 101.6, 100]);

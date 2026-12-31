@@ -5,6 +5,8 @@ import { createFolders, findCards } from "./cards.js";
 import { handle } from "./printing.js";
 
 const LOOK_MS = 2_000;
+/** Cards are looked for only while these pages are open. */
+const PAGES = /^\/dashboard\/magnets(\/|$)/;
 /** A drive of the network that is away can take half a minute to say so. */
 const SLOW_MS = 1_500;
 const SLOW_REST_MS = 5 * 60 * 1000;
@@ -28,6 +30,11 @@ export function registerMagnets(appOrigin, contents, { base = join(app.getPath("
   const resting = new Map();
 
   async function look() {
+    // Going over every drive all day is what antivirus programs suspect.
+    if (contents.isDestroyed() || !PAGES.test(new URL(contents.getURL() || "about:blank").pathname)) {
+      cards = [];
+      return;
+    }
     const now = Date.now();
     const awake = (await drives()).filter((drive) => (resting.get(drive) ?? 0) < now);
     const found = await Promise.all(

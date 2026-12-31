@@ -1,5 +1,6 @@
-import { run, runPowerShell } from "./run.js";
-import { cupsStates, WINDOWS_SCRIPT, windowsStates } from "./states-of.js";
+import { run } from "./run.js";
+import { cupsStates, windowsStates } from "./states-of.js";
+import { readWindowsPrinters } from "./winspool.js";
 
 /**
  * How the printers of this computer are doing: [{ name, jobs, trouble }].
@@ -10,5 +11,5 @@ export async function readPrinterStates(printers) {
     const jobs = await run("lpstat", ["-o"]).catch(() => null);
     return cupsStates(printers, jobs);
   }
-  return windowsStates(await runPowerShell(WINDOWS_SCRIPT));
+  return windowsStates(await readWindowsPrinters());
 }

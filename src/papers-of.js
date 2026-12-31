@@ -1,18 +1,5 @@
 /** Reads which page sizes Windows and CUPS (Mac, Linux) say a printer has. */
 
-/** The printer's name comes in the environment, so it is never read as a command. */
-export const PAPERS_SCRIPT = `
-$ErrorActionPreference = 'Stop'
-$ProgressPreference = 'SilentlyContinue'
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
-Add-Type -AssemblyName System.Drawing
-$printer = New-Object System.Drawing.Printing.PrinterSettings
-if ($env:ALTAZUZ_PRINTER) { $printer.PrinterName = $env:ALTAZUZ_PRINTER }
-function Page($p) { [pscustomobject]@{ name = $p.PaperName; width = $p.Width; height = $p.Height } }
-$all = @($printer.PaperSizes | ForEach-Object { Page $_ })
-ConvertTo-Json -Compress -Depth 4 -InputObject ([pscustomobject]@{ current = (Page $printer.DefaultPageSettings.PaperSize); all = $all })
-`;
-
 const MM = 25.4;
 const page = (name, width, height) => ({
   name,
@@ -21,10 +8,9 @@ const page = (name, width, height) => ({
 });
 const isReal = ({ width, height }) => width > 20 && height > 20;
 
-/** Windows measures pages in hundredths of an inch. */
-export function windowsPapers(json) {
-  const read = ({ name, width, height }) => page(name, (width / 100) * MM, (height / 100) * MM);
-  const { current, all } = JSON.parse(json);
+/** Windows measures pages in tenths of a millimeter. */
+export function windowsPapers({ current, all }) {
+  const read = ({ name, width, height }) => page(name, width / 10, height / 10);
   const set = current && read(current);
   return { current: set && isReal(set) ? set : null, all: all.map(read).filter(isReal) };
 }

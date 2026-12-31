@@ -1,7 +1,7 @@
 {
   "name": "altazuz-print-station",
   "productName": "Altazuz",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Altazuz for Windows and Mac: manage events, run the booth and print",
   "author": "Altazuz",
   "private": true,
@@ -20,6 +20,7 @@
     "electron-builder": "^26.18.0"
   },
   "dependencies": {
-    "electron-updater": "^6.8.11"
+    "electron-updater": "^6.8.11",
+    "koffi": "^3.6.0"
   }
 }

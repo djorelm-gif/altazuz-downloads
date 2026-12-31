@@ -77,7 +77,26 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # Asks this machine's own printers, as the print station does.
+      - run: npx electron test/states.js 6
+        timeout-minutes: 3
       - run: npx electron-builder --config builder.config.js --win nsis --publish never
+      - name: Check that the built app can ask Windows about its printers
+        shell: bash
+        env:
+          ELECTRON_RUN_AS_NODE: "1"
+        run: |
+          cat > "$RUNNER_TEMP/ask.mjs" <<'EOF'
+          import { join } from "node:path";
+          import { pathToFileURL } from "node:url";
+          const file = join(process.cwd(), "dist/win-unpacked/resources/app.asar/src/winspool.js");
+          const { readWindowsPrinters } = await import(pathToFileURL(file));
+          const printers = await readWindowsPrinters();
+          console.log(printers);
+          if (!printers.length) process.exit(1);
+          EOF
+          dist/win-unpacked/Altazuz.exe "$(cygpath -w "$RUNNER_TEMP/ask.mjs")" | cat
+          exit "${PIPESTATUS[0]}"
       - uses: actions/upload-artifact@v7
         with:
           name: windows
